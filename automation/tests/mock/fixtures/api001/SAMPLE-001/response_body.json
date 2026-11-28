@@ -1,0 +1,9 @@
+{
+  "error_code": null,
+  "message": "zz",
+  "data": {
+    "id": "zzfake_vrtl_aaaa_aaaa_aaaa_aaaa_aaaa_aaa",
+    "title": "가상 합성 SYN-A 그룹 제목용",
+    "description": "가상으로 만든 합성 설명, 실제 값이 전혀 아닙니다."
+  }
+}

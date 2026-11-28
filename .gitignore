@@ -1,0 +1,48 @@
+# 인증 정보 및 환경 설정 (커밋 금지)
+.env
+credentials/
+*.json.key
+# 환경변수 변형 파일 (예시 파일은 커밋 허용)
+.env.*
+!.env.example
+# 서비스 계정 키 및 개인 키
+service-account*.json
+*-service-account*.json
+*.pem
+*.key
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# 시트 변경 로그
+logs/
+
+# 가상환경 보존본 (예: .venv-py39-backup)
+.venv*/
+
+# 작업 관리 데이터 (Shrimp Task Manager)
+shrimp_data/
+
+# 테스트 리포트
+automation/reports/
+
+# 로컬 전용 설정 및 OS 파일
+.claude/settings.local.json
+.DS_Store
+
+# 실제 수집 원본 JSON (로컬에만 유지, Mock 검증은 합성 Fixture 사용)
+docs/api-samples/
+
+# 로컬 경로가 담긴 MCP 설정 (예시 파일 .mcp.json.example은 커밋 허용)
+.mcp.json
+
+# 로컬 작업 인계 문서
+SESSION_HANDOFF.md
+
+# pytest 디버그 로그와 리포트 폴더 밖의 HTML·JUnit 리포트
+pytestdebug.log
+*.html
+*junit*.xml

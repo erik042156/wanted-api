@@ -1,0 +1,30 @@
+# Mock CI와 로컬에서 검증한 버전 고정(AUTOMATION_GUIDE 16.4절, 2026-11-28 확인, Python 3.12, macOS arm64).
+# requirements.txt의 의존성과 전이 의존성 전체다. pip 자체와 wheel의 해시는 고정하지 않는다.
+# 설치: pip install --only-binary=:all: -r requirements.txt -c constraints-ci.txt
+# pytest, pytest-html, pluggy, requests, urllib3의 버전을 바꾸면 Mock 테스트 전체를 다시 검증한다(14.1절).
+certifi==2026.11.20
+cffi==2.1.1
+charset-normalizer==3.5.3
+cryptography==50.0.2
+google-auth-oauthlib==1.5.0
+google-auth==2.63.1
+gspread==6.2.1
+idna==3.20
+iniconfig==2.3.1
+Jinja2==3.1.6
+MarkupSafe==3.0.4
+oauthlib==4.0.1
+packaging==26.4
+pluggy==1.7.0
+pyasn1==0.6.5
+pyasn1_modules==0.4.2
+pycparser==3.12
+Pygments==2.21.0
+pytest-html==4.2.0
+pytest-metadata==3.1.1
+pytest==9.2.0
+python-dotenv==1.2.4
+PyYAML==6.0.4
+requests-oauthlib==2.0.0
+requests==2.34.2
+urllib3==2.8.0
