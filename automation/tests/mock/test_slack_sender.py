@@ -1,9 +1,11 @@
 """Slack 발송 코드(reporting/slack_sender.py)의 Mock 검증. 실제 전송은 하지 않는다.
 
-활성 상태는 여기에서만 상수를 바꿔 확인하며 전송은 가짜 전송 객체나 가짜 송신 지점으로 대신한다.
+활성 상태는 상수를 바꾸거나 허용 인자(allowSend)를 전달해 확인하며 전송은 가짜 전송 객체나 가짜 송신
+지점으로 대신한다.
 """
 
 import ast
+import inspect
 import logging
 from pathlib import Path
 
@@ -336,3 +338,95 @@ def test_sendInstallsLogMaskingAndRestoresIt(enabled, unmaskedFactory, caplog, s
   assert logging.getLogRecordFactory() is unmaskedFactory
   assert any(record.name.startswith("urllib3") for record in caplog.records)
   assertNoSecret(caplog.text)
+
+
+def sendAllowed(transport, url: object = WEBHOOK_URL, allowSend: object = True):
+  return sendSlackMessage(
+    MESSAGE, url, transport=transport, timeoutSeconds=TIMEOUT, allowSend=allowSend
+  )
+
+
+@pytest.mark.parametrize(
+  "function", [sendSlackMessage, RequestsSlackTransport.__init__], ids=["send", "transport"]
+)
+def test_allowSendIsKeywordOnlyAndOffByDefault(function):
+  parameter = inspect.signature(function).parameters["allowSend"]
+  assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+  assert parameter.default is False
+  with pytest.raises(TypeError):
+    RequestsSlackTransport(True)
+
+
+def test_allowSendUsesInjectedTransportWithoutGlobalSwitch():
+  transport = RecordingTransport()
+  assert sendAllowed(transport).status is SendStatus.SENT
+  assert transport.calls == [(WEBHOOK_URL, {"text": MESSAGE.text}, TIMEOUT)]
+  assert slack_sender.SEND_ENABLED is False
+
+
+@pytest.mark.parametrize(
+  "value", [False, 1, "True", "true", None], ids=["false", "one", "text", "lower", "none"]
+)
+def test_onlyBooleanTrueAllowSend(fakeTransport, value):
+  transport = RecordingTransport()
+  assert sendAllowed(transport, allowSend=value).status is SendStatus.DISABLED
+  with pytest.raises(SlackSendBlockedError):
+    RequestsSlackTransport(allowSend=value).post(WEBHOOK_URL, {"text": "x"}, TIMEOUT)
+  assert transport.calls == [] and fakeTransport.sent == []
+
+
+def test_allowedRealTransportSendsOnce(fakeTransport):
+  fakeTransport.reply(200, b"ok")
+  assert sendAllowed(RequestsSlackTransport(allowSend=True)).status is SendStatus.SENT
+  [sent] = fakeTransport.sent
+  assert (sent.scheme, sent.host, sent.port, sent.path) == (
+    "https", "hooks.slack.com", 443, WEBHOOK_PATH,
+  )
+  assert slack_sender.SEND_ENABLED is False
+
+
+def test_senderAllowanceDoesNotEnableTransport(fakeTransport):
+  result = sendAllowed(RequestsSlackTransport())
+  assert result.status is SendStatus.FAILED
+  assert "SlackSendBlockedError" in result.detail
+  assert fakeTransport.sent == []
+
+
+def test_transportAllowanceDoesNotEnableSender(fakeTransport):
+  assert send(RequestsSlackTransport(allowSend=True)).status is SendStatus.DISABLED
+  assert fakeTransport.sent == []
+
+
+@pytest.mark.parametrize(
+  "url",
+  [
+    f"https://example.invalid{WEBHOOK_PATH}",
+    f"{WEBHOOK_URL}?a=1",
+    f"http://hooks.slack.com{WEBHOOK_PATH}",
+  ],
+  ids=["otherHost", "query", "http"],
+)
+def test_allowSendKeepsTargetRestriction(fakeTransport, caplog, url):
+  assert sendAllowed(RequestsSlackTransport(allowSend=True), url).status is SendStatus.REJECTED
+  with pytest.raises(SlackSendBlockedError):
+    RequestsSlackTransport(allowSend=True).post(url, {"text": "x"}, TIMEOUT)
+  assert fakeTransport.sent == []
+  assertNoSecret(caplog.text)
+
+
+@pytest.mark.parametrize("status", [302, 429, 503])
+def test_allowSendDoesNotFollowOrRetry(fakeTransport, caplog, capfd, status):
+  caplog.set_level(logging.DEBUG)
+  fakeTransport.reply(status, b"", {"Retry-After": "0", "Location": WEBHOOK_URL})
+  result = sendAllowed(RequestsSlackTransport(allowSend=True))
+  assert result.status is SendStatus.FAILED and len(fakeTransport.sent) == 1
+  captured = capfd.readouterr()
+  assertNoSecret(repr(result), caplog.text, captured.out, captured.err)
+
+
+def test_allowSendErrorHidesUrl(caplog, capfd):
+  caplog.set_level(logging.DEBUG)
+  result = sendAllowed(RecordingTransport(requests.ConnectionError(f"실패 {WEBHOOK_URL}")))
+  assert result.status is SendStatus.FAILED
+  captured = capfd.readouterr()
+  assertNoSecret(repr(result), caplog.text, captured.out, captured.err)

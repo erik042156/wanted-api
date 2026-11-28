@@ -211,7 +211,9 @@ def test_workflowMatchesApprovedStructure(workflowText):
 
 
 def test_mockWorkflowIsTheOnlyWorkflow():
-  assert sorted(path.name for path in WORKFLOW_DIR.iterdir()) == ["mock-ci.yml"]
+  assert sorted(path.name for path in WORKFLOW_DIR.iterdir()) == [
+    "mock-ci.yml", "slack-verify.yml",
+  ]
 
 
 def test_uploadListsOnlyTwoReportFiles(workflowText):

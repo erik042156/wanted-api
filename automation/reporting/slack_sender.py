@@ -1,9 +1,9 @@
-"""Slack Webhook 발송 코드. 코드 상수로 비활성이다(AUTOMATION_GUIDE 12, 16.4절).
+"""Slack Webhook 발송 코드. 기본은 비활성이다(AUTOMATION_GUIDE 12, 16.4절).
 
-- SEND_ENABLED가 False이므로 어떤 요청도 보내지 않는다. 환경변수, 명령행, 설정 파일로 켜는 방법이 없으며
-  실제 발송은 별도 승인을 받아 코드를 바꿔야 한다. 활성화 상태의 동작은 Mock 검증에서만 확인한다.
-- Webhook의 환경변수 이름은 확정하지 않았다(12절). 이 모듈은 환경을 읽지 않으며 호출자가 URL을 전달한다.
-  Timeout 값도 확정하지 않았으므로 호출자가 지정한다.
+- SEND_ENABLED는 False이며 환경변수, 명령행, 설정 파일로 켜는 방법이 없다. 전송 객체와 발송 함수의 명시적
+  허용 인자 allowSend(기본 False)가 정확히 True(bool)일 때만 보낸다. True는 전용 발송 도구(notify/)만
+  전달한다(16.4절 7A-S). 전송 객체와 발송 함수는 허용을 각각 확인한다.
+- 이 모듈은 환경과 인자를 읽지 않으며 호출자가 URL과 Timeout을 전달한다.
 - 대상은 https://hooks.slack.com/services/<3구간>만 허용한다. userinfo, port, query, fragment, 다른
   Host·경로는 거부한다.
 - 리다이렉트를 따라가지 않고 재시도하지 않는다. trust_env=False로 환경의 Proxy, netrc, CA 설정을 사용하지
@@ -14,7 +14,8 @@
 한계
 - Timeout은 연결과 수신 대기 각각의 제한이며 전체 소요 시간의 상한이 아니다.
 - http.client의 debuglevel을 켠 실행은 요청을 표준 출력에 직접 쓰며 이 모듈이 막지 못한다.
-- SEND_ENABLED를 실행 중에 코드로 바꾸는 것은 막지 못한다(코드 리뷰에서 확인).
+- SEND_ENABLED를 실행 중에 코드로 바꾸거나 다른 코드가 allowSend=True를 전달하는 것은 막지 못한다(코드
+  리뷰와 Mock 검증의 소스 확인).
 """
 
 import logging
@@ -33,7 +34,7 @@ from support.secret_registry import registerSecret
 
 LOGGER = logging.getLogger(__name__)
 
-# 실제 발송은 별도 승인 대상이다(16.4절). 환경이나 인자에서 읽지 않는다.
+# 전역 스위치는 끈 상태를 유지한다(16.4절). 환경이나 인자에서 읽지 않는다.
 SEND_ENABLED: Final[bool] = False
 SUCCESS_STATUS = 200
 
@@ -71,12 +72,20 @@ def isAllowedWebhookUrl(url: object) -> bool:
   return isinstance(url, str) and _WEBHOOK_URL.fullmatch(url) is not None
 
 
+def _isSendingAllowed(allowSend: object) -> bool:
+  """정확히 True(bool)만 허용으로 본다."""
+  return SEND_ENABLED is True or allowSend is True
+
+
 class RequestsSlackTransport:
   """Requests로 한 번 보낸다. 직접 호출해도 비활성 상태와 대상 제한을 확인한다."""
 
+  def __init__(self, *, allowSend: bool = False) -> None:
+    self._allowSend = allowSend
+
   def post(self, url: str, payload: dict, timeoutSeconds: float) -> int:
     __tracebackhide__ = True
-    if SEND_ENABLED is not True:
+    if not _isSendingAllowed(self._allowSend):
       raise SlackSendBlockedError("Slack 발송이 비활성 상태입니다.")
     if not isAllowedWebhookUrl(url):
       raise SlackSendBlockedError("허용하지 않은 Webhook 대상입니다.")
@@ -90,12 +99,17 @@ class RequestsSlackTransport:
 
 
 def sendSlackMessage(
-  message: SlackMessage, webhookUrl: str, *, transport: SlackTransport, timeoutSeconds: float
+  message: SlackMessage,
+  webhookUrl: str,
+  *,
+  transport: SlackTransport,
+  timeoutSeconds: float,
+  allowSend: bool = False,
 ) -> SendResult:
   """메시지를 한 번 보낸다. 비활성 상태에서는 전송 객체를 호출하지 않는다."""
   __tracebackhide__ = True
   _registerWebhook(webhookUrl)
-  if SEND_ENABLED is not True:
+  if not _isSendingAllowed(allowSend):
     LOGGER.info("Slack 발송 비활성: 보내지 않음")
     return SendResult(SendStatus.DISABLED, "발송 비활성(코드 상수)")
   reason = _findRejection(message, webhookUrl, timeoutSeconds)

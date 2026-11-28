@@ -979,7 +979,8 @@ pytest 실행 결과와 QA Result는 **별도로 관리**합니다. 아래 매�
 - 인증 쿠키, 토큰, 계정 정보, Slack Webhook은 **환경변수(로컬 `.env`)와 GitHub Secrets**로 관리합니다.
 - 민감정보를 **코드, JSON, Git, Shrimp Task, 로그, 리포트**에 기록하지 않습니다.
 - `.env`는 `.gitignore` 대상입니다. 자동화용 변수를 추가하면 `.env.example`에는 이름만 적습니다.
-- 환경변수 이름과 인증 방식은 **[미확정]** 입니다. 확정 전에는 인증 주입 지점만 분리해 설계합니다.
+- 환경변수 이름과 인증 방식은 **[미확정]** 입니다. 확정 전에는 인증 주입 지점만 분리해 설계합니다. Slack Webhook의
+  이름은 `SLACK_WEBHOOK_URL`로 정했습니다(2026-11-28, 16.4절 7A-S).
 - 필요한 설정이 없으면 값을 출력하지 않고 누락된 변수 이름만 안내합니다.
 - 인증 정보는 설정된 대상 Host에만 전송합니다.
 - 명령행 인자와 테스트 parametrize 값에 민감정보를 넣지 않습니다.
@@ -1217,7 +1218,7 @@ Agent입니다.
 | 성공 조건 | pytest 종료 코드 0, JUnit XML 정상, 테스트 1건 이상, 실패·오류·skip 0, 대상 TC 36, **필수 Mock 테스트의 누락·부분 실행 없음**, 업로드 게이트 통과 |
 | 결과 표시 | **Mock 테스트(코드 검증) 결과와 실제 QA TC 36건의 `미실행` 상태를 구분**해 표시합니다. Mock 결과를 QA Result로 집계하지 않습니다 |
 | Artifact | Mock `report.html`·`junit.xml`만, 보관 7일, 저장소 권한자 접근. pytest 종료 코드가 0 또는 1이고 업로드 게이트를 통과할 때만 업로드합니다 |
-| Slack | 발송 코드는 코드 상수로 비활성, 실행 도구는 미리보기만, Workflow에 Webhook을 연결하지 않습니다. 실제 발송은 별도 승인 대상입니다 |
+| Slack | 발송 코드는 코드 상수로 비활성, 실행 도구는 미리보기만, Workflow에 Webhook을 연결하지 않습니다. 실제 발송은 별도 승인 대상입니다. **`mock-ci.yml`에는 이 기준을 유지**하며 별도의 수동 발송 검증은 아래 7A-S를 따릅니다 |
 | 의존성 | 테스트용 `PyYAML` 추가, 검증 버전 고정 파일 사용, GitHub Actions는 커밋 SHA 고정 |
 | 코드 위치 | `automation/reporting/` |
 | 완료 범위 | 첫 Push, Workflow Push, GitHub에서의 실행은 Phase 7A 완료에서 제외하고 별도 승인을 받습니다. GitHub·Linux 동작은 그때까지 미검증입니다 |
@@ -1288,6 +1289,22 @@ Phase 7A의 완료 상태와 완료 기준, Phase 6·7B의 착수 조건은 바�
 | 미검증 | 실제 API 응답·인증·환경 문제 판정·운영값·요청 조건(P8·P9), Slack 실제 발송, 상시 CI 동작, 테스트 실패 시의 CI 동작, pip 버전·접속 인덱스, 러너의 실제 호스트명, 실행 요약의 annotation |
 | 잔여 위험 | CI-1과 해시 미고정 설치는 상시 활성화 전에 재판단. 위험 수용은 `#5` 1회에 한정 |
 | 승인하지 않은 것 | 상시 CI 활성화, 추가 CI 실행, 실제 API 호출, Slack 발송, Phase 6·7B 착수. 실행 승인 단계 2~4는 미승인 |
+
+**7A-S: GitHub Actions의 Slack 발송·수신 검증** (2026-11-28 승인, 7A·7A-V 완료 이후의 별도 작업)
+
+Mock 결과의 알림만 검증합니다. 실제 API 호출은 없고 Phase 6·7B는 보류를 유지합니다.
+
+| 항목 | 기준 |
+|---|---|
+| 발송 스위치 | `SEND_ENABLED` 상수는 `False`를 유지합니다. 전송 객체와 발송 함수에 명시적 허용 인자 `allowSend`(기본 `False`)를 추가하고, 전용 발송 도구(`automation/notify/`)만 `True`를 전달합니다. 12절·위 표의 "인자로 켤 수 없음" 원칙은 이 경로에 한해 바뀝니다 |
+| 실행 경로 | 신규 `.github/workflows/slack-verify.yml`. 트리거는 `workflow_dispatch`뿐이며 `main`에서만, 저장소 변수 `SLACK_VERIFY_RUN`이 실행 번호와 같고 첫 시도일 때만 실행합니다. 이전 실행의 자동 취소를 끕니다. 발송 조건을 충족하지 않으면 보내지 않습니다 |
+| 기존 안전장치 | `mock-ci.yml`은 바꾸지 않습니다(Secrets·Webhook·발송 모듈 금지 유지). 실제 API 차단을 유지합니다. 기존 테스트의 기대값 변경은 Workflow 목록 확인 1건만 승인합니다 |
+| 발송 범위 | 승인한 시험 채널에 **성공 1건과 모의 실패 1건**. 모의 실패는 실제 테스트 실패가 아님을 메시지에 표시합니다. 재시도 없음, Timeout 10초 |
+| Secret | `SLACK_WEBHOOK_URL`은 발송 단계의 환경에만 전달합니다. 실행 직전에 등록하고 직후 삭제하며 Webhook은 검증 후 폐기를 검토합니다 |
+| 구성 | 단일 job(조건부 승인). **남는 CI-1 위험의 수용 여부는 독립 리뷰 결과 확인 후 사용자가 결정**합니다 |
+| 순서 | S1 문서 → S2 구현·Mock → S3 독립 리뷰 → S4 Commit·Push(사용자) → S5 준비(사용자) → S6 발송 승인·실행 1회(사용자) → S7 검증·완료 승인 |
+| 승인 범위 | 이번 승인은 S1~S3의 수행입니다. 실제 발송, GitHub Actions 실행, Commit·Push는 승인하지 않았습니다 |
+| 완료해도 미검증 | 실제 테스트 실패의 알림, 정기·상시 알림, 실제 API 결과의 알림 |
 
 ---
 
@@ -1462,8 +1479,10 @@ Phase 7A의 완료 상태와 완료 기준, Phase 6·7B의 착수 조건은 바�
 | `validators/` | 해당 검증의 테스트(`test_type_validator` 등), `test_non_finite_numbers` |
 | `tests/` 아래 테스트 코드 추가·변경 | 해당 테스트와 `test_isolation_rules` |
 | `reporting/result_summary.py`, `report_gate.py`, `run_marker.py`, `required_tests.py` | `test_result_summary`, `test_report_gate`, `test_run_marker`, `test_required_tests`, `test_slack_message`, `test_mock_ci_workflow` |
-| `reporting/slack_message.py`, `slack_sender.py` | `test_slack_message`, `test_slack_sender`, `test_report_gate` |
-| `.github/workflows/`, `constraints-ci.txt`, `requirements.txt` | `test_mock_ci_workflow`(pytest·requests 등 버전 변경은 아래 "전체") |
+| `reporting/slack_message.py`, `slack_sender.py` | `test_slack_message`, `test_slack_sender`, `test_send_slack`, `test_report_gate` |
+| `notify/`(보안 코드, 2026-11-28) | `test_send_slack`, `test_slack_sender`, `test_slack_message`, `test_report_gate`, `test_isolation_rules` |
+| 게이트(`reporting/report_gate.py` 등), `network_guard.py`, 마스킹·`secret_registry` | 위 해당 행에 더해 `test_send_slack` |
+| `.github/workflows/`, `constraints-ci.txt`, `requirements.txt` | `test_mock_ci_workflow`, `test_slack_verify_workflow`(pytest·requests 등 버전 변경은 아래 "전체") |
 | `tests/mock`의 테스트 추가·삭제 | `reporting/required_mock_tests.json`을 `required_tests.py`의 방법으로 직접 갱신하고 `test_required_tests` |
 | `conftest.py`, `pytest.ini`, 차단 장치 모듈, `tests/mock/conftest.py`, `tests/api/conftest.py`, pytest·pytest-html·pluggy·requests·urllib3 버전 | **전체** |
 
@@ -1471,7 +1490,7 @@ Phase 7A의 완료 상태와 완료 기준, Phase 6·7B의 착수 조건은 바�
   대상입니다. 새 공통·보안 모듈은 이 표에 추가합니다.
 
 `exposure` marker의 대상은 `test_report_masking`과 `test_identifier_path_exposure` 전체(2026-11-27 승인),
-`test_report_privacy`, `test_slack_message`, `test_slack_sender` 전체(2026-11-28)입니다.
+`test_report_privacy`, `test_slack_message`, `test_slack_sender`, `test_send_slack` 전체(2026-11-28)입니다.
 
 **변형 확인**(보호 코드를 일부러 바꿔 테스트가 실패하는지 확인)
 
@@ -1661,3 +1680,4 @@ Phase 7A의 완료 상태와 완료 기준, Phase 6·7B의 착수 조건은 바�
 | 2026-11-28 | 사용자 전달 증빙과 사후 확정(UA-2의 #5 적용) 반영: 3.1절, 16.4절의 U-B 완료와 A3 결과. 7A-V 완료, 상시 활성화, 실제 API 승인 아님 | 승인완료 |
 | 2026-11-28 | 사용자 승인(Guide 갱신): 7A-V 완료 승인(같은 날)에 맞춰 3.1절과 16.4절의 상태 갱신, 완료와 남은 항목 표 추가. 미검증·잔여 위험·이탈 이력 유지. 실제 API 검증·상시 CI 활성화·Commit·Push·Phase 6·7B 승인 아님. TC·판정 기준·실행 승인 단계 변경 없음 | 승인완료 |
 | 2026-11-28 | 사용자 승인(문서 표현 차이 1·2·4번 정리): 16.4절 CI-1 상태 표현 통일. 검증 결과·잔여 위험·이탈 이력·TC·판정 기준 변경 없음 | 승인완료 |
+| 2026-11-28 | 사용자 승인(7A-S, S-1~S-4): 16.4절에 7A-S 기준(발송 허용 인자, 수동 전용 Workflow, 실행 번호 변수, 발송 2건), 12절 Webhook 변수 이름. 실제 발송·CI 실행·Commit·Push 승인 아님. TC·기대결과·판정 기준 변경 없음 | 승인완료 |
