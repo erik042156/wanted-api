@@ -143,6 +143,7 @@ wanted-api/
 | [ROADMAP](docs/roadmap/ROADMAP.md) | Phase별 구현 범위 및 검증 이력 |
 | [Mock CI 실행 리뷰](docs/review/mock-ci-first-run-review.md) | 최초 GitHub Mock CI 검증 및 잔여 위험 |
 | [보안 리뷰](docs/review/phase7a-security-review.md) | 초기 Push 전 보안 점검 및 공개 범위 관리 |
+| [Slack 발송 검증 리뷰](docs/review/phase7as-slack-verify-review.md) | Slack 발송·수신 검증 결과 및 잔여 위험 |
 
 ## 8. 현재 범위 및 후속 과제
 
